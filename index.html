@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shaadi Se Seva</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>❤️ Shaadi Se Seva</h1>
+  <p>Shaadi ka bacha khana, waste nahi, seva banega</p>
+
+  <button onclick="showDonate()">🍛 Khana Donate Karo</button>
+  <button onclick="showList()">🙏 NGO - Khana Dekho</button>
+
+  <div id="donate" style="display:none">
+    <h2>Khana Donate Karo</h2>
+    <input id="food" placeholder="Khana kya hai? Paneer, Dal, Roti">
+    <input id="people" type="number" placeholder="Kitne logo ka hai?">
+    <input id="place" placeholder="Jagah kaha hai?">
+    <button onclick="addFood()">Submit Karo</button>
+  </div>
+
+  <div id="list" style="display:none">
+    <h2>Available Khana</h2>
+    <div id="foodList"></div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
