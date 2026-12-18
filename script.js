@@ -1,53 +1,369 @@
-let foods = [
-  {food: "Paneer, Dal, Roti", people: 50, place: "Nashik", claimed: false},
-  {food: "Pulao, Gulab Jamun", people: 30, place: "Pune", claimed: false}
+const STORAGE_KEY = "shaadi_se_seva_foods";
+const STATS_STORAGE_KEY = "shaadi_se_seva_stats";
+
+const DEFAULT_FOODS = [
+  {
+    food: "Paneer, Dal, Roti",
+    people: 50,
+    place: "Royal Orchid Lawn, Nashik",
+    phone: "+91 98230 45120",
+    expiry: "Tonight, 11:30 PM",
+    claimed: false
+  },
+  {
+    food: "Pulao, Gulab Jamun",
+    people: 30,
+    place: "Shubham Banquet, Pune",
+    phone: "+91 97654 12890",
+    expiry: "Within 3 Hours",
+    claimed: false
+  },
+  {
+    food: "Veg Biryani, Boondi Raita, Jalebi",
+    people: 90,
+    place: "Saffron Courtyard, Jaipur",
+    phone: "+91 99102 66418",
+    expiry: "Within 4 Hours",
+    claimed: true
+  }
 ];
+
+let foods = DEFAULT_FOODS.map((item) => ({ ...item }));
+
+let activeFilter = "all";
+let sessionDonorsAdded = 0;
+let sessionNgosClaimed = 0;
+let sessionMealsClaimed = 0;
+let toastTimer = null;
+
+const BASE_MEALS_SAVED = 1280;
+const BASE_DONORS = 46;
+const BASE_NGOS = 24;
+
+function saveFoods() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(foods));
+    localStorage.setItem(
+      STATS_STORAGE_KEY,
+      JSON.stringify({
+        donorsAdded: sessionDonorsAdded,
+        ngosClaimed: sessionNgosClaimed,
+        mealsClaimed: sessionMealsClaimed
+      })
+    );
+  } catch (err) {
+    // Ignore storage quota or privacy-mode errors gracefully
+  }
+}
+
+function loadFoods() {
+  try {
+    const savedFoods = localStorage.getItem(STORAGE_KEY);
+    if (savedFoods) {
+      const parsed = JSON.parse(savedFoods);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        foods = parsed;
+      }
+    } else {
+      saveFoods();
+    }
+
+    const savedStats = localStorage.getItem(STATS_STORAGE_KEY);
+    if (savedStats) {
+      const parsedStats = JSON.parse(savedStats);
+      if (parsedStats && typeof parsedStats === "object") {
+        sessionDonorsAdded = Number(parsedStats.donorsAdded) || 0;
+        sessionNgosClaimed = Number(parsedStats.ngosClaimed) || 0;
+        sessionMealsClaimed = Number(parsedStats.mealsClaimed) || 0;
+      }
+    }
+  } catch (err) {
+    foods = DEFAULT_FOODS.map((item) => ({ ...item }));
+  }
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function showToast(message, type = "success") {
+  const toast = document.getElementById("toast");
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.className = `toast show ${type}`;
+
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 3400);
+}
+
+function updateStats() {
+  const availableCount = foods.filter((item) => !item.claimed).length;
+  const mealsEl = document.getElementById("statMeals");
+  const donorsEl = document.getElementById("statDonors");
+  const ngosEl = document.getElementById("statNgos");
+  const badgeEl = document.getElementById("availableBadgeCount");
+
+  if (mealsEl) {
+    mealsEl.textContent = (BASE_MEALS_SAVED + sessionMealsClaimed).toLocaleString("en-IN");
+  }
+  if (donorsEl) {
+    donorsEl.textContent = (BASE_DONORS + sessionDonorsAdded).toLocaleString("en-IN");
+  }
+  if (ngosEl) {
+    ngosEl.textContent = (BASE_NGOS + sessionNgosClaimed).toLocaleString("en-IN");
+  }
+  if (badgeEl) {
+    badgeEl.textContent = availableCount;
+  }
+}
+
+function setActiveTab(mode) {
+  const tabDonate = document.getElementById("tabDonate");
+  const tabList = document.getElementById("tabList");
+
+  if (tabDonate && tabList) {
+    const isDonate = mode === "donate";
+    tabDonate.classList.toggle("active", isDonate);
+    tabDonate.setAttribute("aria-selected", String(isDonate));
+    tabList.classList.toggle("active", !isDonate);
+    tabList.setAttribute("aria-selected", String(!isDonate));
+  }
+}
+
+function scrollToWorkspace() {
+  const workspace = document.getElementById("workspace");
+  if (workspace) {
+    workspace.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
 
 function showDonate() {
   document.getElementById("donate").style.display = "block";
   document.getElementById("list").style.display = "none";
+  setActiveTab("donate");
+  scrollToWorkspace();
+
+  const foodInput = document.getElementById("food");
+  if (foodInput) {
+    setTimeout(() => foodInput.focus(), 250);
+  }
 }
 
-function showList() {
+function showList(shouldScroll = true) {
   document.getElementById("list").style.display = "block";
   document.getElementById("donate").style.display = "none";
+  setActiveTab("list");
+  renderList();
+
+  if (shouldScroll) {
+    scrollToWorkspace();
+  }
+}
+
+function setExpiry(value) {
+  const expiryInput = document.getElementById("expiry");
+  if (expiryInput) {
+    expiryInput.value = value;
+    expiryInput.focus();
+  }
+}
+
+function setFilter(filter) {
+  activeFilter = filter;
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filter === filter);
+  });
   renderList();
 }
 
 function addFood() {
-  let food = document.getElementById("food").value;
-  let people = document.getElementById("people").value;
-  let place = document.getElementById("place").value;
+  const foodEl = document.getElementById("food");
+  const peopleEl = document.getElementById("people");
+  const placeEl = document.getElementById("place");
+  const phoneEl = document.getElementById("phone");
+  const expiryEl = document.getElementById("expiry");
 
-  if(food == "" || people == "" || place == "") {
-    alert("Pehle sab bharo bro!");
+  const food = foodEl ? foodEl.value.trim() : "";
+  const people = peopleEl ? Number(peopleEl.value) : 0;
+  const place = placeEl ? placeEl.value.trim() : "";
+  const phone = phoneEl ? phoneEl.value.trim() : "";
+  const expiry = expiryEl ? expiryEl.value.trim() : "";
+
+  if (!food || !people || people <= 0 || !place || !phone || !expiry) {
+    showToast("Please fill in food name, people count, venue, phone, and expiry time.", "error");
     return;
   }
 
-  foods.push({food: food, people: people, place: place, claimed: false});
-  alert("✅ Khana add ho gaya! NGO ko dikh jayega");
-  showList();
+  foods.push({
+    food: food,
+    people: people,
+    place: place,
+    phone: phone,
+    expiry: expiry,
+    claimed: false
+  });
+
+  sessionDonorsAdded += 1;
+  saveFoods();
+  updateStats();
+
+  if (foodEl) foodEl.value = "";
+  if (peopleEl) peopleEl.value = "";
+  if (placeEl) placeEl.value = "";
+  if (phoneEl) phoneEl.value = "";
+  if (expiryEl) expiryEl.value = "";
+
+  activeFilter = "all";
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filter === "all");
+  });
+
+  showToast("Food donation posted! Verified NGOs can now claim it.", "success");
+  showList(true);
 }
 
 function renderList() {
-  let html = "";
-  foods.forEach((item, index) => {
-    html += `
-      <div class="card">
-        <h3>🍛 ${item.food}</h3>
-        <p>👥 ${item.people} logo ke liye</p>
-        <p>📍 ${item.place}</p>
-        ${item.claimed 
-          ? "<button disabled>✅ Claim Ho Gaya</button>" 
-          : `<button onclick="claim(${index})">🙏 Claim Karo</button>`}
+  const listContainer = document.getElementById("foodList");
+  if (!listContainer) return;
+
+  const filtered = foods
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      if (activeFilter === "available") return !item.claimed;
+      if (activeFilter === "claimed") return item.claimed;
+      return true;
+    });
+
+  if (filtered.length === 0) {
+    listContainer.innerHTML = `
+      <div class="empty-state">
+        <h3>No food listings in this view</h3>
+        <p>Switch filters or post a new wedding food donation to see cards here.</p>
       </div>
     `;
+    updateStats();
+    return;
+  }
+
+  let html = "";
+  filtered.forEach(({ item, index }) => {
+    const safeFood = escapeHtml(item.food);
+    const safePeople = escapeHtml(item.people);
+    const safePlace = escapeHtml(item.place);
+    const safePhone = escapeHtml(item.phone || "Not provided");
+    const safeExpiry = escapeHtml(item.expiry || "Within 3 Hours");
+    const cleanTel = item.phone ? item.phone.replace(/[^+\d]/g, "") : "";
+    const telHref = cleanTel ? `tel:${cleanTel}` : "#";
+    const rawDigits = item.phone ? item.phone.replace(/\D/g, "") : "";
+    const waDigits = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+    const waText = encodeURIComponent(
+      `Namaste! Regarding your Shaadi Se Seva donation: ${item.food} (for ${item.people} people) at ${item.place}.`
+    );
+    const waHref = waDigits ? `https://wa.me/${waDigits}?text=${waText}` : "#";
+
+    html += `
+      <article class="card ${item.claimed ? "is-claimed" : ""}">
+        <div>
+          <div class="card-top">
+            <span class="status-badge ${item.claimed ? "claimed" : "available"}">
+              ${item.claimed ? "Claimed" : "Available"}
+            </span>
+            <span class="serves-pill">Serves ${safePeople}</span>
+          </div>
+
+          <h3 class="card-title">${safeFood}</h3>
+
+          <div class="card-details">
+            <div class="detail-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              <span>${safePlace}</span>
+            </div>
+
+            <div class="detail-row">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+              </svg>
+              ${item.phone ? `<a href="${telHref}">${safePhone}</a>` : `<span>${safePhone}</span>`}
+            </div>
+
+            <div class="detail-row expiry">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12 6 12 12 16 14"/>
+              </svg>
+              <span>Best before: <strong>${safeExpiry}</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-actions">
+          ${
+            cleanTel
+              ? `<div class="card-contact-actions">
+                  <a class="contact-btn call-btn" href="${telHref}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                    </svg>
+                    <span>Call</span>
+                  </a>
+                  <a class="contact-btn whatsapp-btn" href="${waHref}" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                    </svg>
+                    <span>WhatsApp</span>
+                  </a>
+                </div>`
+              : ""
+          }
+          ${
+            item.claimed
+              ? `<button type="button" class="claim-btn claimed" disabled>
+                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  <span>Claimed</span>
+                </button>`
+              : `<button type="button" class="claim-btn" onclick="claim(${index})">
+                  <span>Claim</span>
+                </button>`
+          }
+        </div>
+      </article>
+    `;
   });
-  document.getElementById("foodList").innerHTML = html;
+
+  listContainer.innerHTML = html;
+  updateStats();
 }
 
 function claim(index) {
+  if (!foods[index] || foods[index].claimed) return;
+
   foods[index].claimed = true;
-  alert("🎉 Claim ho gaya! Jaldi jao khana lene");
+  sessionNgosClaimed += 1;
+  sessionMealsClaimed += Number(foods[index].people) || 0;
+
+  saveFoods();
+  updateStats();
   renderList();
+  showToast(`Claimed "${foods[index].food}" for ${foods[index].people} people! Please coordinate pickup.`, "success");
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadFoods();
+  updateStats();
+  showList(false);
+});
