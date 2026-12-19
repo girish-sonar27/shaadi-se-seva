@@ -101,6 +101,31 @@ function countdownText(expiry) {
   const h = Math.floor(diff / 3600000), m = Math.floor(diff % 3600000 / 60000), sec = Math.floor(diff % 60000 / 1000);
   return `⏳ ${h}h ${String(m).padStart(2,"0")}m ${String(sec).padStart(2,"0")}s bacha hai`;
 }
+function expiryTime(item) {
+  const text = String(item.expiry || "");
+  if (text.includes("T") && !isNaN(new Date(text).getTime())) return new Date(text).getTime();
+  const within = text.match(/within\s*(\d+)\s*(hour|hr)/i);
+  if (within && item.created_at) return new Date(item.created_at).getTime() + Number(within[1]) * 3600000;
+  const clock = text.match(/(\d{1,2})[:.](\d{2})\s*(am|pm)?/i);
+  if (clock) {
+    let h = Number(clock[1]); const m = Number(clock[2]); const ap = (clock[3] || "").toLowerCase();
+    if (ap === "pm" && h < 12) h += 12;
+    if (ap === "am" && h === 12) h = 0;
+    const d = new Date(); d.setHours(h, m, 0, 0);
+    if (/tomorrow/i.test(text)) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  return NaN;
+}
+function badgeTextFor(item) {
+  const t = expiryTime(item);
+  if (isNaN(t)) return "🍛 Food Expire: " + item.expiry;
+  const diff = t - Date.now();
+  if (diff <= 0) return "⛔ Food Expired";
+  const h = Math.floor(diff / 3600000), m = Math.floor(diff % 3600000 / 60000);
+  return h > 0 ? `🍛 Food Expire in ${h} hr ${m} min` : `🍛 Food Expire in ${m} min`;
+}
+
 function badgeText(expiry) {
   const t = new Date(expiry).getTime();
   if (isNaN(t)) return "🍛 Food Expire: " + expiry;
@@ -111,8 +136,9 @@ function badgeText(expiry) {
 }
 function tickCountdowns() {
   document.querySelectorAll("[data-expiry-badge]").forEach(el => {
-    el.textContent = badgeText(el.dataset.expiryBadge);
-    const diff = new Date(el.dataset.expiryBadge).getTime() - Date.now();
+    const it = { expiry: el.dataset.expiryBadge, created_at: el.dataset.created || null };
+    el.textContent = badgeTextFor(it);
+    const diff = expiryTime(it) - Date.now();
     el.style.background = diff <= 0 ? "#6b7280" : diff < 1800000 ? "#dc2626" : "#ea580c";
   });
   document.querySelectorAll("[data-expiry]").forEach(el => {
@@ -240,8 +266,7 @@ async function addFood() {
   const people = peopleEl ? Number(peopleEl.value) : 0;
   const place = placeEl ? placeEl.value.trim() : "";
   const phone = phoneEl ? phoneEl.value.trim() : "";
-  const hoursEl = document.getElementById("expiryHours");
-  const expiry = new Date(Date.now() + (Number(hoursEl ? hoursEl.value : 3) * 3600000)).toISOString();
+  const expiry = expiryEl ? expiryEl.value.trim() : "";
 
   if (phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").length !== 10) {
     showToast("Sahi 10 number wala phone number daalo.", "error");
@@ -356,7 +381,7 @@ function renderList() {
                 <circle cx="12" cy="12" r="10"/>
                 <polyline points="12 6 12 12 16 14"/>
               </svg>
-              <span>Best before: <strong>${escapeHtml(isNaN(new Date(item.expiry).getTime()) ? item.expiry : new Date(item.expiry).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}))}</strong></span>
+              <span>Best before: <strong>${safeExpiry}</strong></span>
             </div>
 
             <div class="detail-row">
@@ -445,16 +470,6 @@ async function claim(index) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const expiryInput = document.getElementById("expiry");
-  if (expiryInput) {
-    expiryInput.style.display = "none";
-    const sel = document.createElement("select");
-    sel.id = "expiryHours";
-    sel.style.cssText = "width:100%;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:15px;background:#fff";
-    sel.innerHTML = '<option value="1">1 ghante me kharab hoga</option><option value="2">2 ghante me kharab hoga</option><option value="3" selected>3 ghante me kharab hoga</option><option value="4">4 ghante me kharab hoga</option><option value="6">6 ghante me kharab hoga</option>';
-    expiryInput.parentElement.insertBefore(sel, expiryInput);
-    document.querySelectorAll(".expiry-chips").forEach(c => c.style.display = "none");
-  }
   const fg = document.querySelector(".filter-group");
   if (fg) {
     const inp = document.createElement("input");
