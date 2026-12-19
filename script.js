@@ -168,12 +168,12 @@ function updateRescueBox() {
   const box = rescueBoxEl();
   if (!box) return;
   const list = foods.map((item, index) => ({ item, index, t: expiryTime(item) }))
-    .filter(x => !x.item.claimed && !isNaN(x.t) && x.t > Date.now())
+    .filter(x => !x.item.claimed && !isNaN(x.t) && x.t > Date.now() && x.t - Date.now() <= 4 * 3600000)
     .sort((a, b) => a.t - b.t);
   if (!list.length) {
     box.innerHTML = `<div style="padding:6px 2px"><span style="background:#ffedd5;color:#c2410c;font-weight:800;font-size:13px;padding:6px 12px;border-radius:999px">Live Rescue Alert</span>
-    <h3 style="margin:14px 0 4px;font-size:24px">Abhi koi khana available nahi hai</h3>
-    <p style="margin:0;color:#6b7280">Nayi donation aate hi yaha sabse pehle dikhegi 🍛</p></div>`;
+    <h3 style="margin:14px 0 4px;font-size:24px">Agle 4 ghante me expire hone wala khana nahi hai</h3>
+    <p style="margin:0;color:#6b7280">Jab koi khana 4 ghante ke andar expire hone lagega, wo yaha dikhega 🍛</p></div>`;
     return;
   }
   if (rescueIdx > 9000) rescueIdx = list.length - 1;
