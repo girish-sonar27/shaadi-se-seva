@@ -68,7 +68,7 @@ async function loadFoods() {
     const dbFoods = rows.map(r => ({
       id: r.id, food: r.food_item, people: Number(r.quantity) || 0,
       place: r.address, phone: r.phone, expiry: r.pickup_time,
-      claimed: r.status === "Claimed"
+      claimed: r.status === "Claimed", created_at: r.created_at
     }));
     foods = [...dbFoods, ...DEFAULT_FOODS.map(i => ({...i}))];
     sessionDonorsAdded = dbFoods.length;
@@ -79,6 +79,17 @@ async function loadFoods() {
   }
   updateStats();
   renderList();
+}
+
+function formatPosted(createdAt) {
+  if (!createdAt) return "Sample listing";
+  const diffMin = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000);
+  const time = new Date(createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  if (diffMin < 1) return `Abhi abhi post hua (${time})`;
+  if (diffMin < 60) return `${diffMin} min pehle post hua (${time})`;
+  const hrs = Math.floor(diffMin / 60);
+  if (hrs < 24) return `${hrs} ghante pehle post hua (${time})`;
+  return `${Math.floor(hrs/24)} din pehle post hua (${time})`;
 }
 
 function escapeHtml(value) {
@@ -212,7 +223,7 @@ async function addFood() {
     });
     if (!res.ok) throw new Error("insert failed");
     const rows = await res.json();
-    foods.unshift({ id: rows[0].id, food, people, place, phone, expiry, claimed: false });
+    foods.unshift({ id: rows[0].id, food, people, place, phone, expiry, claimed: false, created_at: rows[0].created_at });
   } catch (err) {
     showToast("Donation save nahi hua, internet check karke dobara try karo.", "error");
     return;
@@ -308,6 +319,10 @@ function renderList() {
                 <polyline points="12 6 12 12 16 14"/>
               </svg>
               <span>Best before: <strong>${safeExpiry}</strong></span>
+            </div>
+
+            <div class="detail-row">
+              <span>🕐 ${escapeHtml(formatPosted(item.created_at))}</span>
             </div>
           </div>
         </div>
