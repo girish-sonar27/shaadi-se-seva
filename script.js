@@ -33,14 +33,15 @@ const DEFAULT_FOODS = [
 let foods = DEFAULT_FOODS.map((item) => ({ ...item }));
 
 let activeFilter = "all";
+let searchText = "";
 let sessionDonorsAdded = 0;
 let sessionNgosClaimed = 0;
 let sessionMealsClaimed = 0;
 let toastTimer = null;
 
-const BASE_MEALS_SAVED = 1280;
-const BASE_DONORS = 46;
-const BASE_NGOS = 24;
+const BASE_MEALS_SAVED = 0;
+const BASE_DONORS = 0;
+const BASE_NGOS = 0;
 
 function saveFoods() {
   try {
@@ -70,12 +71,12 @@ async function loadFoods() {
       place: r.address, phone: r.phone, expiry: r.pickup_time,
       claimed: r.status === "Claimed", created_at: r.created_at
     }));
-    foods = [...dbFoods, ...DEFAULT_FOODS.map(i => ({...i}))];
+    foods = dbFoods;
     sessionDonorsAdded = dbFoods.length;
     sessionNgosClaimed = dbFoods.filter(f => f.claimed).length;
     sessionMealsClaimed = dbFoods.filter(f => f.claimed).reduce((a,f)=>a+f.people,0);
   } catch (err) {
-    foods = DEFAULT_FOODS.map((item) => ({ ...item }));
+    foods = [];
   }
   updateStats();
   renderList();
@@ -210,6 +211,10 @@ async function addFood() {
   const phone = phoneEl ? phoneEl.value.trim() : "";
   const expiry = expiryEl ? expiryEl.value.trim() : "";
 
+  if (phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").length !== 10) {
+    showToast("Sahi 10 number wala phone number daalo.", "error");
+    return;
+  }
   if (!food || !people || people <= 0 || !place || !phone || !expiry) {
     showToast("Please fill in food name, people count, venue, phone, and expiry time.", "error");
     return;
@@ -253,6 +258,7 @@ function renderList() {
   const filtered = foods
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => {
+      if (searchText && !(item.place + " " + item.food).toLowerCase().includes(searchText)) return false;
       if (activeFilter === "available") return !item.claimed;
       if (activeFilter === "claimed") return item.claimed;
       return true;
@@ -343,6 +349,9 @@ function renderList() {
                     </svg>
                     <span>WhatsApp</span>
                   </a>
+                  <a class="contact-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.place)}" target="_blank" rel="noopener noreferrer">
+                    <span>🗺️ Directions</span>
+                  </a>
                 </div>`
               : ""
           }
@@ -404,6 +413,14 @@ async function claim(index) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const fg = document.querySelector(".filter-group");
+  if (fg) {
+    const inp = document.createElement("input");
+    inp.type = "search"; inp.placeholder = "🔍 City ya khana search karo, jaise Nashik";
+    inp.style.cssText = "width:100%;padding:12px 16px;margin:14px 0;border:1.5px solid #fed7aa;border-radius:999px;font-size:15px;outline:none;background:#fff";
+    inp.addEventListener("input", () => { searchText = inp.value.trim().toLowerCase(); renderList(); });
+    fg.parentElement.insertBefore(inp, fg);
+  }
   loadFoods();
   updateStats();
   showList(false);
