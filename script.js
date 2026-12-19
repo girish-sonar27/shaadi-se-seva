@@ -154,15 +154,13 @@ setInterval(tickCountdowns, 1000);
 // ===== Live Rescue Alert box: sabse pehle expire hone wala, ek-ek karke =====
 let rescueIdx = 0;
 function rescueBoxEl() {
+  if (window.__rescueBox && document.contains(window.__rescueBox)) return window.__rescueBox;
   const els = [...document.querySelectorAll("div,section,article")];
-  const label = els.find(e => e.children.length === 0 && e.textContent.trim() === "Live Rescue Alert");
-  if (!label) return null;
-  let box = label;
-  for (let i = 0; i < 4 && box.parentElement; i++) {
-    box = box.parentElement;
-    if (box.textContent.includes("NGO Volunteer Assigned") || box.textContent.includes("On the way")) return box;
-  }
-  return box;
+  const cands = els.filter(e => e.textContent.includes("Live Rescue Alert") && (e.textContent.includes("Royal Thali") || e.textContent.includes("NGO Volunteer")));
+  if (!cands.length) return null;
+  cands.sort((a, b) => a.textContent.length - b.textContent.length);
+  window.__rescueBox = cands[0];
+  return window.__rescueBox;
 }
 function updateRescueBox() {
   const box = rescueBoxEl();
