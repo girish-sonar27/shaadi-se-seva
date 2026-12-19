@@ -80,6 +80,7 @@ async function loadFoods() {
   }
   updateStats();
   renderList();
+  updateRescueBox();
 }
 
 function formatPosted(createdAt) {
@@ -149,6 +150,60 @@ function tickCountdowns() {
   });
 }
 setInterval(tickCountdowns, 1000);
+
+// ===== Live Rescue Alert box: sabse pehle expire hone wala, ek-ek karke =====
+let rescueIdx = 0;
+function rescueBoxEl() {
+  const els = [...document.querySelectorAll("div,section,article")];
+  const label = els.find(e => e.children.length === 0 && e.textContent.trim() === "Live Rescue Alert");
+  if (!label) return null;
+  let box = label;
+  for (let i = 0; i < 4 && box.parentElement; i++) {
+    box = box.parentElement;
+    if (box.textContent.includes("NGO Volunteer Assigned") || box.textContent.includes("On the way")) return box;
+  }
+  return box;
+}
+function updateRescueBox() {
+  const box = rescueBoxEl();
+  if (!box) return;
+  const list = foods.map((item, index) => ({ item, index, t: expiryTime(item) }))
+    .filter(x => !x.item.claimed && !isNaN(x.t) && x.t > Date.now())
+    .sort((a, b) => a.t - b.t);
+  if (!list.length) {
+    box.innerHTML = `<div style="padding:6px 2px"><span style="background:#ffedd5;color:#c2410c;font-weight:800;font-size:13px;padding:6px 12px;border-radius:999px">Live Rescue Alert</span>
+    <h3 style="margin:14px 0 4px;font-size:24px">Abhi koi khana available nahi hai</h3>
+    <p style="margin:0;color:#6b7280">Nayi donation aate hi yaha sabse pehle dikhegi 🍛</p></div>`;
+    return;
+  }
+  if (rescueIdx >= list.length) rescueIdx = 0;
+  const { item, index, t } = list[rescueIdx];
+  const diff = t - Date.now();
+  const h = Math.floor(diff / 3600000), m = Math.floor(diff % 3600000 / 60000);
+  const urgent = diff < 3600000;
+  const pct = Math.max(6, Math.min(100, diff / (6 * 3600000) * 100));
+  const dots = list.map((_, i) => `<span style="width:${i === rescueIdx ? 18 : 7}px;height:7px;border-radius:999px;background:${i === rescueIdx ? "#ea580c" : "#fed7aa"};display:inline-block;transition:all .3s"></span>`).join(" ");
+  box.innerHTML = `
+    <div style="animation:rescueFade .45s ease">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="background:#ffedd5;color:#c2410c;font-weight:800;font-size:13px;padding:6px 12px;border-radius:999px">🔴 Live Rescue Alert</span>
+        <span style="background:${urgent ? "#fee2e2" : "#dcfce7"};color:${urgent ? "#b91c1c" : "#15803d"};font-weight:800;font-size:13px;padding:6px 12px;border-radius:999px">⏳ Expires in ${h > 0 ? h + "h " : ""}${m}m</span>
+      </div>
+      <h3 style="margin:14px 0 4px;font-size:26px;line-height:1.15">${escapeHtml(item.food)}</h3>
+      <p style="margin:0 0 14px;color:#6b7280">📍 ${escapeHtml(item.place)} • Serves ${escapeHtml(String(item.people))} guests</p>
+      <div style="background:#fff;border:1px solid #f3e8d8;border-radius:14px;padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px"><span>${urgent ? "🚨 Jaldi karo, time kam hai!" : "🟢 Available hai, claim kar sakte ho"}</span><span style="color:#15803d">${rescueIdx + 1} / ${list.length}</span></div>
+        <div style="height:9px;background:#fef3c7;border-radius:999px;margin-top:9px;overflow:hidden"><div style="height:100%;width:${pct}%;border-radius:999px;background:linear-gradient(90deg,#ea580c,#16a34a);transition:width .5s"></div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+        <div style="display:flex;gap:5px">${dots}</div>
+        <button onclick="claim(${index})" style="background:#ea580c;color:#fff;border:0;font-weight:800;padding:11px 20px;border-radius:999px;cursor:pointer;font-size:15px">Claim Karo →</button>
+      </div>
+    </div>
+    <style>@keyframes rescueFade{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}</style>`;
+}
+setInterval(() => { rescueIdx++; updateRescueBox(); }, 4000);
+
 
 function escapeHtml(value) {
   return String(value)
