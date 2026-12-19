@@ -357,6 +357,9 @@ function renderList() {
             </span>
             <span class="serves-pill">Serves ${safePeople}</span>
           </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px">
+            <span data-expiry-badge="${safeExpiry}" data-created="${escapeHtml(item.created_at || "")}" style="background:#ea580c;color:#fff;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px">${escapeHtml(badgeTextFor(item))}</span>
+          </div>
 
           <h3 class="card-title">${safeFood}</h3>
 
