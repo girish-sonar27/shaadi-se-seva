@@ -93,6 +93,37 @@ function formatPosted(createdAt) {
   return `${Math.floor(hrs/24)} din pehle post hua (${time})`;
 }
 
+function countdownText(expiry) {
+  const t = new Date(expiry).getTime();
+  if (isNaN(t)) return "Best before: " + expiry;
+  let diff = t - Date.now();
+  if (diff <= 0) return "⛔ Time khatam ho gaya";
+  const h = Math.floor(diff / 3600000), m = Math.floor(diff % 3600000 / 60000), sec = Math.floor(diff % 60000 / 1000);
+  return `⏳ ${h}h ${String(m).padStart(2,"0")}m ${String(sec).padStart(2,"0")}s bacha hai`;
+}
+function badgeText(expiry) {
+  const t = new Date(expiry).getTime();
+  if (isNaN(t)) return "🍛 Food Expire: " + expiry;
+  let diff = t - Date.now();
+  if (diff <= 0) return "⛔ Food Expired";
+  const h = Math.floor(diff / 3600000), m = Math.floor(diff % 3600000 / 60000), sec = Math.floor(diff % 60000 / 1000);
+  return h > 0 ? `🍛 Food Expire in ${h} hr ${m} min` : `🍛 Food Expire in ${m} min ${sec} sec`;
+}
+function tickCountdowns() {
+  document.querySelectorAll("[data-expiry-badge]").forEach(el => {
+    el.textContent = badgeText(el.dataset.expiryBadge);
+    const diff = new Date(el.dataset.expiryBadge).getTime() - Date.now();
+    el.style.background = diff <= 0 ? "#6b7280" : diff < 1800000 ? "#dc2626" : "#ea580c";
+  });
+  document.querySelectorAll("[data-expiry]").forEach(el => {
+    el.textContent = countdownText(el.dataset.expiry);
+    const diff = new Date(el.dataset.expiry).getTime() - Date.now();
+    el.style.color = diff < 1800000 ? "#dc2626" : "";
+    el.style.fontWeight = diff < 1800000 ? "800" : "";
+  });
+}
+setInterval(tickCountdowns, 1000);
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -209,7 +240,8 @@ async function addFood() {
   const people = peopleEl ? Number(peopleEl.value) : 0;
   const place = placeEl ? placeEl.value.trim() : "";
   const phone = phoneEl ? phoneEl.value.trim() : "";
-  const expiry = expiryEl ? expiryEl.value.trim() : "";
+  const hoursEl = document.getElementById("expiryHours");
+  const expiry = new Date(Date.now() + (Number(hoursEl ? hoursEl.value : 3) * 3600000)).toISOString();
 
   if (phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").length !== 10) {
     showToast("Sahi 10 number wala phone number daalo.", "error");
@@ -324,7 +356,7 @@ function renderList() {
                 <circle cx="12" cy="12" r="10"/>
                 <polyline points="12 6 12 12 16 14"/>
               </svg>
-              <span>Best before: <strong>${safeExpiry}</strong></span>
+              <span>Best before: <strong>${escapeHtml(isNaN(new Date(item.expiry).getTime()) ? item.expiry : new Date(item.expiry).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}))}</strong></span>
             </div>
 
             <div class="detail-row">
@@ -413,6 +445,16 @@ async function claim(index) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const expiryInput = document.getElementById("expiry");
+  if (expiryInput) {
+    expiryInput.style.display = "none";
+    const sel = document.createElement("select");
+    sel.id = "expiryHours";
+    sel.style.cssText = "width:100%;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:12px;font-size:15px;background:#fff";
+    sel.innerHTML = '<option value="1">1 ghante me kharab hoga</option><option value="2">2 ghante me kharab hoga</option><option value="3" selected>3 ghante me kharab hoga</option><option value="4">4 ghante me kharab hoga</option><option value="6">6 ghante me kharab hoga</option>';
+    expiryInput.parentElement.insertBefore(sel, expiryInput);
+    document.querySelectorAll(".expiry-chips").forEach(c => c.style.display = "none");
+  }
   const fg = document.querySelector(".filter-group");
   if (fg) {
     const inp = document.createElement("input");
