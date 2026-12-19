@@ -1,3 +1,5 @@
+const SUPABASE_URL = "https://xfllqdxoyrbxwiqmojiw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_w7Y1c9NalGrO6LnA_E_yEQ_SecDwgRj";
 const STORAGE_KEY = "shaadi_se_seva_foods";
 const STATS_STORAGE_KEY = "shaadi_se_seva_stats";
 
@@ -56,30 +58,27 @@ function saveFoods() {
   }
 }
 
-function loadFoods() {
+async function loadFoods() {
   try {
-    const savedFoods = localStorage.getItem(STORAGE_KEY);
-    if (savedFoods) {
-      const parsed = JSON.parse(savedFoods);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        foods = parsed;
-      }
-    } else {
-      saveFoods();
-    }
-
-    const savedStats = localStorage.getItem(STATS_STORAGE_KEY);
-    if (savedStats) {
-      const parsedStats = JSON.parse(savedStats);
-      if (parsedStats && typeof parsedStats === "object") {
-        sessionDonorsAdded = Number(parsedStats.donorsAdded) || 0;
-        sessionNgosClaimed = Number(parsedStats.ngosClaimed) || 0;
-        sessionMealsClaimed = Number(parsedStats.mealsClaimed) || 0;
-      }
-    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/donations?select=*&order=created_at.desc`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    });
+    if (!res.ok) throw new Error("load failed");
+    const rows = await res.json();
+    const dbFoods = rows.map(r => ({
+      id: r.id, food: r.food_item, people: Number(r.quantity) || 0,
+      place: r.address, phone: r.phone, expiry: r.pickup_time,
+      claimed: r.status === "Claimed"
+    }));
+    foods = [...dbFoods, ...DEFAULT_FOODS.map(i => ({...i}))];
+    sessionDonorsAdded = dbFoods.length;
+    sessionNgosClaimed = dbFoods.filter(f => f.claimed).length;
+    sessionMealsClaimed = dbFoods.filter(f => f.claimed).reduce((a,f)=>a+f.people,0);
   } catch (err) {
     foods = DEFAULT_FOODS.map((item) => ({ ...item }));
   }
+  updateStats();
+  renderList();
 }
 
 function escapeHtml(value) {
@@ -186,7 +185,7 @@ function setFilter(filter) {
   renderList();
 }
 
-function addFood() {
+async function addFood() {
   const foodEl = document.getElementById("food");
   const peopleEl = document.getElementById("people");
   const placeEl = document.getElementById("place");
@@ -204,17 +203,20 @@ function addFood() {
     return;
   }
 
-  foods.push({
-    food: food,
-    people: people,
-    place: place,
-    phone: phone,
-    expiry: expiry,
-    claimed: false
-  });
-
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/donations`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify({ food_item: food, quantity: String(people), address: place, phone: phone, pickup_time: expiry, status: "Available" })
+    });
+    if (!res.ok) throw new Error("insert failed");
+    const rows = await res.json();
+    foods.unshift({ id: rows[0].id, food, people, place, phone, expiry, claimed: false });
+  } catch (err) {
+    showToast("Donation save nahi hua, internet check karke dobara try karo.", "error");
+    return;
+  }
   sessionDonorsAdded += 1;
-  saveFoods();
   updateStats();
 
   if (foodEl) foodEl.value = "";
@@ -349,14 +351,22 @@ function renderList() {
   updateStats();
 }
 
-function claim(index) {
+async function claim(index) {
   if (!foods[index] || foods[index].claimed) return;
 
+  if (foods[index].id) {
+    try {
+      await fetch(`${SUPABASE_URL}/rest/v1/donations?id=eq.${foods[index].id}`, {
+        method: "PATCH",
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "Claimed" })
+      });
+    } catch (err) {}
+  }
   foods[index].claimed = true;
   sessionNgosClaimed += 1;
   sessionMealsClaimed += Number(foods[index].people) || 0;
 
-  saveFoods();
   updateStats();
   renderList();
   showToast(`Claimed "${foods[index].food}" for ${foods[index].people} people! Please coordinate pickup.`, "success");
