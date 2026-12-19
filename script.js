@@ -159,6 +159,7 @@ function showDonate() {
 }
 
 function showList(shouldScroll = true) {
+  loadFoods();
   document.getElementById("list").style.display = "block";
   document.getElementById("donate").style.display = "none";
   setActiveTab("list");
@@ -354,6 +355,21 @@ function renderList() {
 async function claim(index) {
   if (!foods[index] || foods[index].claimed) return;
 
+  // Claim karne se pehle database me fresh status check karo
+  if (foods[index].id) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/donations?id=eq.${foods[index].id}&select=status`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+      });
+      const rows = await res.json();
+      if (rows[0] && rows[0].status === "Claimed") {
+        showToast("Ye food already claimed hai! Kisi aur NGO ne le liya.", "error");
+        await loadFoods();
+        return;
+      }
+    } catch (err) {}
+  }
+
   if (foods[index].id) {
     try {
       await fetch(`${SUPABASE_URL}/rest/v1/donations?id=eq.${foods[index].id}`, {
@@ -376,4 +392,5 @@ document.addEventListener("DOMContentLoaded", () => {
   loadFoods();
   updateStats();
   showList(false);
+  setInterval(loadFoods, 10000);
 });
