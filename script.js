@@ -153,6 +153,8 @@ setInterval(tickCountdowns, 1000);
 
 // ===== Live Rescue Alert box: sabse pehle expire hone wala, ek-ek karke =====
 let rescueIdx = 0;
+let rescuePauseUntil = 0;
+function rescueNav(dir){ rescueIdx += dir; if (rescueIdx < 0) rescueIdx = 9999; rescuePauseUntil = Date.now() + 12000; updateRescueBox(); }
 function rescueBoxEl() {
   if (window.__rescueBox && document.contains(window.__rescueBox)) return window.__rescueBox;
   const els = [...document.querySelectorAll("div,section,article")];
@@ -174,6 +176,7 @@ function updateRescueBox() {
     <p style="margin:0;color:#6b7280">Nayi donation aate hi yaha sabse pehle dikhegi 🍛</p></div>`;
     return;
   }
+  if (rescueIdx > 9000) rescueIdx = list.length - 1;
   if (rescueIdx >= list.length) rescueIdx = 0;
   const { item, index, t } = list[rescueIdx];
   const diff = t - Date.now();
@@ -194,13 +197,17 @@ function updateRescueBox() {
         <div style="height:9px;background:#fef3c7;border-radius:999px;margin-top:9px;overflow:hidden"><div style="height:100%;width:${pct}%;border-radius:999px;background:linear-gradient(90deg,#ea580c,#16a34a);transition:width .5s"></div></div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
-        <div style="display:flex;gap:5px">${dots}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button onclick="rescueNav(-1)" title="Pichla khana" style="width:38px;height:38px;border-radius:50%;border:1.5px solid #fed7aa;background:#fff;color:#ea580c;font-size:20px;font-weight:900;cursor:pointer;line-height:1">‹</button>
+          <div style="display:flex;gap:5px;max-width:150px;overflow:hidden">${dots}</div>
+          <button onclick="rescueNav(1)" title="Agla khana" style="width:38px;height:38px;border-radius:50%;border:1.5px solid #fed7aa;background:#fff;color:#ea580c;font-size:20px;font-weight:900;cursor:pointer;line-height:1">›</button>
+        </div>
         <button onclick="claim(${index})" style="background:#ea580c;color:#fff;border:0;font-weight:800;padding:11px 20px;border-radius:999px;cursor:pointer;font-size:15px">Claim Karo →</button>
       </div>
     </div>
     <style>@keyframes rescueFade{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}</style>`;
 }
-setInterval(() => { rescueIdx++; updateRescueBox(); }, 4000);
+setInterval(() => { if (Date.now() < rescuePauseUntil) return; rescueIdx++; updateRescueBox(); }, 4000);
 
 
 function escapeHtml(value) {
